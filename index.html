@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>習慣トリガースタッカー（if-then形式）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <div class="max-w-2xl mx-auto p-4">
+    <h1 class="text-2xl font-bold text-center mb-2 text-gray-800">🔗 習慣トリガースタッカー</h1>
+    <p class="text-center text-sm text-gray-400 mb-6">「〇〇をしたら → △△をする」でルーティンを積み上げる</p>
+
+    <!-- 追加フォーム -->
+    <div class="bg-white rounded-xl shadow p-4 mb-4">
+      <div class="grid grid-cols-2 gap-3">
+        <div class="col-span-2">
+          <label for="trigger" class="block text-sm text-gray-600 mb-1">🔵 トリガー（〇〇をしたら）</label>
+          <input id="trigger" type="text" placeholder="例: 朝起きたら"
+            class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400" />
+        </div>
+        <div class="col-span-2">
+          <label for="action" class="block text-sm text-gray-600 mb-1">🟢 行動（△△をする）</label>
+          <input id="action" type="text" placeholder="例: 水を1杯飲む"
+            class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400" />
+        </div>
+        <div>
+          <label for="category" class="block text-sm text-gray-600 mb-1">カテゴリ</label>
+          <select id="category" class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400">
+            <option value="morning">🌅 朝</option>
+            <option value="night">🌙 夜</option>
+            <option value="work">💼 仕事中</option>
+            <option value="after-meal">🍽️ 食後</option>
+          </select>
+        </div>
+        <div class="flex items-end">
+          <button onclick="addHabit()" aria-label="習慣ルーティンを追加する"
+            class="w-full bg-blue-500 text-white py-2 rounded-lg font-semibold hover:bg-blue-600 transition">
+            ＋ 追加
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- フィルター -->
+    <div class="flex gap-2 mb-4 flex-wrap">
+      <button onclick="setFilter('all')" id="filter-all" aria-label="すべてを表示"
+        class="px-3 py-1 rounded-full text-sm border border-blue-500 bg-blue-500 text-white transition">すべて</button>
+      <button onclick="setFilter('morning')" id="filter-morning" aria-label="朝フィルター"
+        class="px-3 py-1 rounded-full text-sm border border-gray-200 text-gray-600 hover:bg-gray-50 transition">🌅 朝</button>
+      <button onclick="setFilter('night')" id="filter-night" aria-label="夜フィルター"
+        class="px-3 py-1 rounded-full text-sm border border-gray-200 text-gray-600 hover:bg-gray-50 transition">🌙 夜</button>
+      <button onclick="setFilter('work')" id="filter-work" aria-label="仕事中フィルター"
+        class="px-3 py-1 rounded-full text-sm border border-gray-200 text-gray-600 hover:bg-gray-50 transition">💼 仕事中</button>
+      <button onclick="setFilter('after-meal')" id="filter-after-meal" aria-label="食後フィルター"
+        class="px-3 py-1 rounded-full text-sm border border-gray-200 text-gray-600 hover:bg-gray-50 transition">🍽️ 食後</button>
+    </div>
+
+    <!-- リスト -->
+    <div id="habit-list" class="space-y-3"></div>
+  </div>
+
+  <script>
+    function escapeHtml(str) {
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+
+    let habits = JSON.parse(localStorage.getItem('habits') || '[]');
+    let currentFilter = 'all';
+    const today = new Date().toISOString().split('T')[0];
+
+    const catConfig = {
+      morning: { label: '🌅 朝', color: 'bg-orange-100 text-orange-700' },
+      night: { label: '🌙 夜', color: 'bg-indigo-100 text-indigo-700' },
+      work: { label: '💼 仕事中', color: 'bg-blue-100 text-blue-700' },
+      'after-meal': { label: '🍽️ 食後', color: 'bg-green-100 text-green-700' },
+    };
+
+    function setFilter(f) {
+      currentFilter = f;
+      ['all','morning','night','work','after-meal'].forEach(id => {
+        const btn = document.getElementById('filter-' + id);
+        if (id === f) {
+          btn.className = 'px-3 py-1 rounded-full text-sm border border-blue-500 bg-blue-500 text-white transition';
+        } else {
+          btn.className = 'px-3 py-1 rounded-full text-sm border border-gray-200 text-gray-600 hover:bg-gray-50 transition';
+        }
+      });
+      render();
+    }
+
+    function addHabit() {
+      const trigger = document.getElementById('trigger').value.trim();
+      const action = document.getElementById('action').value.trim();
+      const category = document.getElementById('category').value;
+      if (!trigger) { alert('トリガーを入力してください'); return; }
+      if (!action) { alert('行動を入力してください'); return; }
+      habits.push({ id: Date.now(), trigger, action, category, streak: 0, lastChecked: null, checkedToday: false });
+      save();
+      document.getElementById('trigger').value = '';
+      document.getElementById('action').value = '';
+      render();
+    }
+
+    function checkIn(id) {
+      habits = habits.map(h => {
+        if (h.id !== id) return h;
+        const wasCheckedToday = h.lastChecked === today;
+        if (wasCheckedToday) return h; // 今日すでに実行済み
+        const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+        const yStr = yesterday.toISOString().split('T')[0];
+        const streak = h.lastChecked === yStr ? h.streak + 1 : 1;
+        return { ...h, lastChecked: today, checkedToday: true, streak };
+      });
+      save();
+      render();
+    }
+
+    function deleteHabit(id) {
+      habits = habits.filter(h => h.id !== id);
+      save();
+      render();
+    }
+
+    function save() { localStorage.setItem('habits', JSON.stringify(habits)); }
+
+    function render() {
+      // 今日のチェック状態をリセット（日付が変わった場合）
+      habits = habits.map(h => ({
+        ...h,
+        checkedToday: h.lastChecked === today
+      }));
+
+      const filtered = currentFilter === 'all' ? habits : habits.filter(h => h.category === currentFilter);
+      const container = document.getElementById('habit-list');
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<p class="text-center text-gray-400 py-8">習慣がまだ登録されていません</p>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(h => {
+        const cat = catConfig[h.category];
+        const isToday = h.checkedToday;
+        return `
+        <div class="bg-white rounded-xl shadow p-4 ${isToday ? 'border-l-4 border-green-400' : ''}">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex-1">
+              <div class="flex items-center gap-2 flex-wrap mb-1">
+                <span class="text-xs px-2 py-0.5 rounded-full ${cat.color}">${cat.label}</span>
+                ${isToday ? '<span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">✅ 本日実行済み</span>' : ''}
+              </div>
+              <div class="flex items-center gap-2 text-sm mt-2">
+                <span class="bg-blue-50 text-blue-700 px-2 py-1 rounded text-xs font-medium">IF</span>
+                <span class="text-gray-700">${escapeHtml(h.trigger)}</span>
+              </div>
+              <div class="flex items-center gap-2 text-sm mt-1">
+                <span class="bg-green-50 text-green-700 px-2 py-1 rounded text-xs font-medium">THEN</span>
+                <span class="text-gray-700">${escapeHtml(h.action)}</span>
+              </div>
+              <div class="flex items-center gap-3 mt-2">
+                <span class="text-xs text-gray-500">🔥 継続 <strong class="text-orange-500">${h.streak}</strong> 日</span>
+                ${h.lastChecked ? `<span class="text-xs text-gray-400">最終: ${h.lastChecked}</span>` : ''}
+              </div>
+            </div>
+            <div class="flex flex-col gap-2 items-end">
+              <button onclick="deleteHabit(${h.id})" aria-label="${escapeHtml(h.trigger)}を削除"
+                class="text-gray-300 hover:text-red-400 font-bold text-xl">×</button>
+              <button onclick="checkIn(${h.id})"
+                aria-label="${escapeHtml(h.action)}を今日実行したとしてチェックイン"
+                class="text-sm px-3 py-1 rounded-lg font-semibold transition ${isToday ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-green-500 text-white hover:bg-green-600'}">
+                ${isToday ? '実行済み' : '実行した！'}
+              </button>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    render();
+  </script>
+</body>
+</html>
